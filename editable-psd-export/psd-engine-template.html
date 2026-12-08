@@ -1,0 +1,1058 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Callta — Editable PSD export</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link crossorigin="anonymous" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/html-to-image@1.11.11/dist/html-to-image.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
+<script src="https://unpkg.com/ag-psd@34.2.4/dist/bundle.js"></script>
+<script>if(!window.agPsd){document.write('<script src="https://cdn.jsdelivr.net/npm/ag-psd@34.2.4/dist/bundle.js"><\/script>')}</script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<style>
+:root{
+  --bg:#0D1014; --card:#13161B; --raised:#1A1E25; --line:#22272F; --ink:#E7E9EC; --muted:#8B919A;
+  --paper:#F3F4F6; --ink-d:#15181D; --muted-d:#687079; --accent:#D6DAE0; --accent-ink:#0D1014; --green:#8CCBA8;
+  --sans:'Inter', 'Helvetica Neue', Arial, sans-serif;
+  --s:.42;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:#0D1014;font-family:var(--sans);color:#fff;min-height:100vh}
+
+/* ---------- page chrome ---------- */
+.bar{position:sticky;top:0;z-index:50;display:flex;flex-wrap:wrap;gap:14px;align-items:center;justify-content:space-between;
+  padding:16px 28px;background:rgba(15,20,48,.92);backdrop-filter:blur(8px);border-bottom:1px solid rgba(255,255,255,.08)}
+.bar h1{font-family:var(--sans);font-weight:600;font-size:20px;letter-spacing:.2px}
+.bar h1 small{display:block;font-family:var(--sans);font-weight:400;font-size:12px;opacity:.6;margin-top:2px}
+.actions{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.btn{font:600 13px var(--sans);border:0;border-radius:999px;padding:11px 18px;cursor:pointer;background:var(--accent);color:#fff;transition:.2s}
+.btn:hover{filter:brightness(1.08)}
+.btn.ghost{background:transparent;border:1px solid rgba(255,255,255,.25)}
+.btn:disabled{opacity:.5;cursor:wait}
+label.opt{font-size:13px;opacity:.85;display:flex;gap:6px;align-items:center;cursor:pointer}
+.status{font-size:12px;opacity:.7;min-width:120px}
+.hint{padding:12px 28px 0;font-size:12.5px;opacity:.55}
+.grid{display:flex;flex-wrap:nowrap;gap:14px;padding:16px 28px 22px;justify-content:flex-start;align-items:flex-start;overflow-x:auto;scroll-snap-type:x proximity;scrollbar-width:thin;scrollbar-color:rgba(255,255,255,.3) transparent}
+.grid::-webkit-scrollbar{height:10px}.grid::-webkit-scrollbar-thumb{background:rgba(255,255,255,.25);border-radius:10px}
+.grid>.cell{flex:none;scroll-snap-align:start}
+.tog{padding:9px 16px!important;font-size:12.5px!important;display:flex;gap:8px;align-items:center}
+.tog svg{width:14px;height:14px;transition:transform .2s}
+body.cz .tog svg{transform:rotate(180deg)}
+body.cz .bar .actions,body.cz .hint,body.cz .bar h1 small{display:none}
+body.cz .bar{padding:10px 28px}
+body.cz .bar h1{font-size:16px}
+.navbtns{display:flex;gap:6px}
+.navbtns .btn{padding:9px 14px!important;font-size:12.5px!important}
+.cell{display:flex;flex-direction:column;gap:10px}
+.cell .meta{display:flex;justify-content:space-between;align-items:center;font-size:12px;opacity:.85}
+.cell .meta .btn{padding:7px 12px;font-size:11.5px}
+.cell .meta .btns{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
+.cell .ptools{display:flex;gap:10px;align-items:center;font-size:12px;opacity:.85}
+.cell .ptools input{accent-color:var(--accent);width:110px}
+.cell .ptools .btn{padding:6px 12px;font-size:11.5px}
+.photo img{transform-origin:50% 50%}
+.photo.dragging{cursor:grabbing}
+#printroot{display:none}
+@media print{
+  @page{size:1080px 1350px;margin:0} /* @FRAME-PAGE */
+  html,body{background:#fff!important;margin:0;padding:0}
+  body>*:not(#printroot){display:none!important}
+  #printroot{display:block!important}
+  #printroot .slide{transform:none!important}
+  *{-webkit-print-color-adjust:exact!important;print-color-adjust:exact!important}
+}
+.layer-iso *{visibility:hidden!important}
+.layer-iso .layer-on,.layer-iso .layer-on *{visibility:visible!important}
+.layer-iso{background:transparent!important}
+.layer-iso .layer-self{visibility:visible!important}
+.layer-iso .layer-self.notext{color:transparent!important}
+.layer-iso .layer-self.noshadow,.layer-iso .layer-on.noshadow{box-shadow:none!important;text-shadow:none!important}
+.layer-iso .layer-self.nobg{background-image:none!important}
+.layer-iso .layer-self.notext *{visibility:hidden!important}
+.layer-iso .layer-self.textonly{background:transparent!important;border-color:transparent!important}
+.layer-iso .layer-self.textonly:before,.layer-iso .layer-self.textonly:after{visibility:hidden!important}
+:root{--fw:1080px;--fh:1350px} /* @FRAME-CSS */
+.scaler{width:calc(var(--fw) * var(--s));height:calc(var(--fh) * var(--s));overflow:hidden;border-radius:10px}
+.scaler>.slide{transform:scale(var(--s));transform-origin:0 0}
+.zoom{display:flex;gap:6px;align-items:center;font-size:12px;opacity:.85}
+.zoom input{accent-color:var(--accent)}
+
+/* ---------- slide base ---------- */
+.slide{position:relative;width:1080px;height:1350px;overflow:hidden;font-family:var(--sans);color:var(--ink);background:var(--bg)}
+.slide>div,.slide>img{position:absolute}
+.slide.light{background:var(--paper);color:var(--ink-d)}
+
+/* header and footer, same on every frame */
+.hdr{left:80px;right:80px;top:72px;display:flex;align-items:center;gap:18px}
+.hdr img{width:64px;height:64px;border-radius:50%;display:block}
+.hdr .nm{font:700 34px/1 var(--sans);letter-spacing:-.2px}
+.hdr .count{margin-left:auto;font:600 24px/1 var(--sans);color:var(--muted)}
+.light .hdr .count{color:var(--muted-d)}
+.ftr{left:80px;right:80px;bottom:72px;display:flex;align-items:center;justify-content:space-between;font:500 24px/1 var(--sans);color:var(--muted)}
+.light .ftr{color:var(--muted-d)}
+
+/* frame 1: cover */
+.c1 .badge{left:80px;top:300px;background:var(--raised);border-radius:999px;padding:16px 28px;font:700 22px/1 var(--sans);letter-spacing:.16em;color:var(--green)}
+.c1 .headline{left:80px;right:80px;top:400px;font:800 104px/1.04 var(--sans);letter-spacing:-2.5px}
+.c1 .headline .soft{color:var(--muted)}
+.c1 .sub{left:80px;width:820px;top:760px;font:500 38px/1.4 var(--sans);color:var(--muted)}
+.c1 .cta{left:80px;top:1000px;background:var(--accent);color:var(--accent-ink);border-radius:999px;padding:30px 48px;font:700 34px/1 var(--sans)}
+.c1 .ring{right:-170px;bottom:-170px;width:560px;height:560px;border-radius:50%;border:2px solid var(--line)}
+.c1 .ring2{right:-60px;bottom:-60px;width:340px;height:340px;border-radius:50%;background:var(--card)}
+
+/* frame 2: what's inside */
+.c2 .headline{left:80px;right:80px;top:220px;font:800 80px/1.08 var(--sans);letter-spacing:-1.8px}
+.c2 .cards{left:80px;right:80px;top:480px;display:flex;flex-direction:column;gap:28px}
+.c2 .card{position:relative;display:flex;align-items:center;gap:34px;background:#FFFFFF;border-radius:32px;padding:40px 44px}
+.c2 .ic{width:104px;height:104px;border-radius:28px;background:var(--ink-d);display:flex;align-items:center;justify-content:center;flex:none}
+.c2 .ic svg{width:52px;height:52px}
+.c2 .k{font:700 22px/1 var(--sans);letter-spacing:.14em;color:var(--muted-d);margin-bottom:14px}
+.c2 .v{font:700 40px/1.2 var(--sans);color:var(--ink-d)}
+
+/* frame 3: call to action */
+.c3 .headline{left:80px;right:80px;top:360px;font:800 132px/1.0 var(--sans);letter-spacing:-3.5px}
+.c3 .headline .soft{color:var(--green)}
+.c3 .sub{left:80px;width:800px;top:720px;font:500 38px/1.4 var(--sans);color:var(--muted)}
+.c3 .cta{left:80px;top:940px;display:flex;align-items:center;gap:18px;background:var(--accent);color:var(--accent-ink);border-radius:999px;padding:30px 48px;font:700 34px/1 var(--sans)}
+.c3 .cta2{left:80px;top:1060px;background:var(--raised);color:var(--ink);border-radius:999px;padding:30px 48px;font:700 34px/1 var(--sans)}
+</style>
+
+<style id="callta-ui">
+body.vo .bar,body.vo .hint,body.vo .cell .meta,body.vo .cell .ptools{display:none!important}
+body.vo .grid{flex-direction:column!important;align-items:center!important;overflow:visible!important;padding:12px 12px 80px!important;gap:12px!important}
+#voExit{position:fixed;top:12px;right:12px;z-index:99;display:none;box-shadow:0 4px 18px rgba(0,0,0,.35)}
+body.vo #voExit{display:block}
+@media (max-width:760px){.grid{flex-direction:column!important;align-items:center!important;overflow:visible!important}}
+/* ---------- Callta look (page chrome only; the design frames are untouched) ---------- */
+:root{
+  --c-bg:#0D1014; --c-card:#13161B; --c-raised:#1A1E25; --c-hover:#22272F; --c-ink:#E7E9EC; --c-muted:#8B919A;
+  --c-line:#1C2027; --c-accent:#D6DAE0; --c-accent-ink:#0D1014; --c-ok:#8CCBA8; --c-bad:#E3806F; --c-dock:308px;
+  --c-font:'Inter',system-ui,-apple-system,'Segoe UI',Roboto,'Cairo',sans-serif;
+}
+@media (prefers-color-scheme:light){:root{
+  --c-bg:#F3F4F6; --c-card:#FFFFFF; --c-raised:#EDEFF2; --c-hover:#E3E6EA; --c-ink:#15181D; --c-muted:#687079;
+  --c-line:#E5E7EB; --c-accent:#1F2329; --c-accent-ink:#FFFFFF; --c-ok:#2F8A57; --c-bad:#C8483A;
+}}
+body{background:var(--c-bg)!important;color:var(--c-ink)!important;font-family:var(--c-font)!important}
+
+/* the side panel (class "bar" kept: the engine measures it) */
+.bar.dock{position:fixed!important;top:16px;bottom:16px;right:16px;left:auto;z-index:50;width:var(--c-dock);
+  display:flex!important;flex-direction:column;flex-wrap:nowrap!important;align-items:stretch!important;justify-content:flex-start!important;gap:14px!important;
+  padding:18px!important;background:var(--c-card)!important;backdrop-filter:none!important;border:0!important;border-radius:18px;
+  box-shadow:0 10px 40px rgba(0,0,0,.28);overflow:auto;scrollbar-width:none}
+.dock::-webkit-scrollbar{display:none}
+.dock .brand{display:flex;align-items:center;gap:10px}
+.dock .brand img{width:30px;height:30px;border-radius:50%;flex:none}
+.dock .brand__link{display:flex;color:inherit;text-decoration:none}
+.dock .brand__link:hover b{text-decoration:underline}
+.dock .brand b{font:700 15px var(--c-font);letter-spacing:.1px}
+.dock .brand span{display:block;font:500 11.5px var(--c-font);color:var(--c-muted)}
+.dock .brand .tog{margin-left:auto}
+.dock h1{font:700 17px/1.3 var(--c-font)!important;letter-spacing:0!important;color:var(--c-ink);word-break:break-word}
+.dock h1 small{display:block;font:500 12px var(--c-font)!important;color:var(--c-muted);opacity:1!important;margin-top:4px}
+.dock .sec{display:flex;flex-direction:column;gap:8px;padding-top:14px;border-top:1px solid var(--c-line)}
+.dock .lab{font:600 11px var(--c-font);letter-spacing:.06em;text-transform:uppercase;color:var(--c-muted)}
+.dock .row{display:flex;gap:8px;align-items:center}
+.dock .row>.btn{flex:1}
+.dock .hint{padding:0!important;font:400 12px/1.5 var(--c-font)!important;color:var(--c-muted);opacity:1!important}
+.dock .status:empty{display:none}
+.dock .fonts{display:flex;flex-direction:column;gap:6px}
+.dock .font{display:flex;justify-content:space-between;gap:10px;align-items:baseline;padding:8px 10px;border-radius:10px;background:var(--c-raised);color:var(--c-ink);text-decoration:none;font:500 12px var(--c-font)}
+.dock .font:hover{background:var(--c-hover)}
+.dock .font b{font-weight:600;font-size:13px}
+.dock .font span{color:var(--c-muted);text-align:right}
+.dock .status{min-width:0!important;font:500 12px var(--c-font)!important;color:var(--c-muted);opacity:1!important;min-height:16px}
+
+/* buttons */
+.btn{font:600 13px var(--c-font)!important;border:0!important;border-radius:10px!important;padding:10px 14px!important;cursor:pointer;
+  background:var(--c-raised)!important;color:var(--c-ink)!important;transition:background .15s,filter .15s;display:inline-flex;align-items:center;justify-content:center;gap:8px}
+.btn:hover{background:var(--c-hover)!important;filter:none!important}
+.btn.main{background:var(--c-accent)!important;color:var(--c-accent-ink)!important;padding:13px 14px!important;font-size:14px!important}
+.btn.main:hover{filter:brightness(1.06)!important}
+.btn.ghost{background:var(--c-raised)!important;border:0!important}
+.btn.icon{width:38px;height:38px;padding:0!important;flex:none!important}
+.btn svg{width:16px;height:16px;flex:none}
+.btn:disabled{opacity:.5;cursor:wait}
+.tog{padding:0!important;width:34px;height:34px}
+#tog span{display:none!important}
+.tog svg{width:15px!important;height:15px!important}
+
+/* options */
+.zoom,.opt{display:flex!important;justify-content:space-between;gap:10px;align-items:center;font:500 13px var(--c-font)!important;color:var(--c-ink);opacity:1!important}
+.zoom input{accent-color:var(--c-accent);width:130px}
+.opt input{appearance:none;-webkit-appearance:none;width:34px;height:20px;border-radius:999px;background:var(--c-hover);position:relative;cursor:pointer;margin:0;transition:background .15s}
+.opt input:after{content:"";position:absolute;top:3px;left:3px;width:14px;height:14px;border-radius:50%;background:var(--c-muted);transition:.15s}
+.opt input:checked{background:var(--c-accent)}
+.opt input:checked:after{left:17px;background:var(--c-accent-ink)}
+
+/* the frames */
+.grid{scroll-padding:0 24px;margin-right:calc(var(--c-dock) + 32px)!important;padding:24px 24px 28px!important;gap:18px!important;scrollbar-color:var(--c-hover) transparent!important}
+.grid::-webkit-scrollbar-thumb{background:var(--c-hover)!important}
+.grid>.cell:first-child{margin-left:auto}.grid>.cell:last-child{margin-right:auto}
+.scaler{border-radius:12px!important;box-shadow:0 0 0 1px rgba(255,255,255,.07),0 6px 30px rgba(0,0,0,.35)}
+.cell .meta{font:500 12px var(--c-font)!important;color:var(--c-muted);opacity:1!important}
+.cell .meta .btn{padding:6px 10px!important;font-size:11.5px!important;border-radius:8px!important}
+.cell .meta .btns{gap:8px!important}
+.cell .meta .btn.dl{background:var(--c-accent)!important;color:var(--c-accent-ink)!important;padding:8px 12px!important;font-size:12.5px!important;gap:6px}
+.cell .meta .btn.dl:hover{filter:brightness(1.08)!important}
+.cell .meta .btn.dl svg{width:14px;height:14px}
+.cell .ptools{font:500 12px var(--c-font)!important;color:var(--c-muted);opacity:1!important}
+.cell .ptools input{accent-color:var(--c-accent)!important}
+
+/* collapsed: only the essentials stay */
+body.cz .dock .more{display:none!important}
+body.cz .dock{bottom:auto}
+body.cz .tog svg{transform:rotate(180deg)}
+
+/* "View slides" */
+body.vo .dock{display:none!important}
+body.vo .grid{margin-right:0!important}
+body.vo .grid>.cell{margin:0!important}
+#voExit{background:var(--c-accent)!important;color:var(--c-accent-ink)!important}
+
+/* the creator credit: inside the side panel, under the header (an extra bar elsewhere on the page is hidden) */
+.credit{display:none!important}
+.dock .credit{display:flex!important;flex-direction:column;gap:10px;padding:12px 14px;border-radius:12px;background:var(--c-raised);font-family:var(--c-font)}
+.dock .credit .cr-top{display:flex;align-items:baseline;justify-content:space-between;gap:8px}
+.dock .credit .cr-name{font:700 13px var(--c-font);color:var(--c-ink)}
+.dock .credit .cr-note{font:500 11.5px var(--c-font);color:var(--c-muted)}
+.dock .credit .cr-links{display:flex;gap:6px}
+.dock .credit a{flex:1;display:flex;align-items:center;justify-content:center;height:32px;border-radius:8px;background:var(--c-card);color:var(--c-muted);transition:color .15s,background .15s}
+.dock .credit a:hover{color:var(--c-ink);background:var(--c-hover)}
+.dock .credit svg{width:16px;height:16px;fill:currentColor}
+.dock .credit svg.ol{fill:none}
+@media print{.credit{display:none!important}}
+
+@media (max-width:760px){
+  .bar.dock{position:static!important;width:auto;margin:12px;box-shadow:none}
+  .grid{margin-right:0!important}
+}
+</style>
+</head>
+<body>
+
+<aside class="bar dock">
+  <div class="brand"><a class="brand__link" href="https://www.facebook.com/callcallta" target="_blank" rel="noopener" title="Callta on Facebook"><img src="data:image/png;base64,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" alt="Callta"></a><div><a class="brand__link" href="https://www.facebook.com/callcallta" target="_blank" rel="noopener" title="Callta on Facebook"><b>Callta</b></a><span>Editable PSD Export Skill v1.0.0</span></div>
+    <div class="navbtns" style="display:contents"><button class="btn ghost tog" id="tog" type="button" title="Show / hide options"><span>Hide settings</span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M6 15l6-6 6 6"/></svg></button></div></div>
+  <div class="credit" dir="ltr">
+    <div class="cr-top"><span class="cr-name">Ibrahim Mahmoud</span><span class="cr-note" dir="rtl">تابع الإضافات والتحديثات</span></div>
+    <div class="cr-links"><a href="https://www.facebook.com/ibrahim.mahmoud.965580/" target="_blank" rel="noopener" aria-label="Facebook"><svg viewBox="0 0 24 24"><path d="M12 2a10 10 0 0 0-1.6 19.9v-7H7.9V12h2.5V9.8c0-2.5 1.5-3.9 3.8-3.9 1.1 0 2.2.2 2.2.2v2.5h-1.3c-1.2 0-1.6.8-1.6 1.6V12h2.8l-.4 2.9h-2.4v7A10 10 0 0 0 12 2z"/></svg></a><a href="https://www.instagram.com/ibrahim.eg35/" target="_blank" rel="noopener" aria-label="Instagram"><svg class="ol" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="5"/><circle cx="12" cy="12" r="4"/><circle cx="17.5" cy="6.5" r="1" fill="currentColor" stroke="none"/></svg></a><a href="https://www.tiktok.com/@ibrahimmahmoud2894" target="_blank" rel="noopener" aria-label="TikTok"><svg viewBox="0 0 24 24"><path d="M16.6 3c.3 2.1 1.6 3.6 3.9 3.8v3c-1.4.1-2.7-.3-3.9-1.1v6.2c0 3.6-2.6 6.1-6 6.1-3.3 0-5.9-2.6-5.9-5.8 0-3.6 3.1-6.3 6.9-5.7v3.2c-1.6-.4-3.7.5-3.7 2.5 0 1.5 1.2 2.7 2.8 2.7 1.7 0 2.8-1.1 2.8-3.1V3h3.1z"/></svg></a><a href="https://www.youtube.com/@ibrahimmahmoud250" target="_blank" rel="noopener" aria-label="YouTube"><svg viewBox="0 0 24 24"><path d="M21.6 7.2a2.6 2.6 0 0 0-1.8-1.8C18.2 5 12 5 12 5s-6.2 0-7.8.4A2.6 2.6 0 0 0 2.4 7.2C2 8.8 2 12 2 12s0 3.2.4 4.8a2.6 2.6 0 0 0 1.8 1.8C5.8 19 12 19 12 19s6.2 0 7.8-.4a2.6 2.6 0 0 0 1.8-1.8c.4-1.6.4-4.8.4-4.8s0-3.2-.4-4.8zM10 15V9l5.2 3L10 15z"/></svg></a></div>
+  </div>
+  <h1>Callta carousel<small>3 frames · 1080 × 1350 px</small></h1>
+  <button class="btn main" id="allpsd" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>Download PSD</button>
+  <div class="row more"><button class="btn" id="zip" type="button">PNG (.zip)</button><button class="btn" id="pdf" type="button">PDF</button></div>
+  <span class="status" id="status"></span>
+  <div class="sec more">
+    <span class="lab">Frames</span>
+    <div class="row"><button class="btn icon" id="prevS" type="button" title="Previous"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M15 6l-6 6 6 6"/></svg></button><button class="btn icon" id="nextS" type="button" title="Next"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6l6 6-6 6"/></svg></button>
+      <button class="btn" id="voBtn" type="button">View slides</button></div>
+  </div>
+  <div class="sec more">
+    <span class="lab">Options</span>
+    <div class="zoom">Preview size <input type="range" min="0.25" max="0.8" step="0.01" value="0.42" id="zoom"></div>
+    <label class="opt">2× resolution <input type="checkbox" id="hi"></label>
+    <label class="opt">Images as Smart Objects <input type="checkbox" id="so" checked></label>
+  </div>
+  <div class="sec more" id="fontsec" hidden>
+    <span class="lab">Fonts to install</span>
+    <div id="fonts" class="fonts"></div>
+  </div>
+  <div class="sec more"><p class="hint">Each frame exports as PNG, PSD (every element on its own layer) or PDF.</p><p class="hint note">In Photoshop, click a text layer once if it shows a yellow warning: it redraws with your installed font.</p><p class="hint note">Arabic text: turn on Preferences › Type › Middle Eastern and South Asian, then select the text layers and pick Paragraph menu › World-Ready Layout.</p></div>
+</aside>
+
+<div class="grid" id="grid">
+
+<section class="slide c1" data-name="callta-01-cover">
+  <div class="ring" data-layer="Ring"></div>
+  <div class="ring2" data-layer="Circle"></div>
+  <div class="hdr" data-group="Header"><img src="data:image/png;base64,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" alt="Callta" data-layer="Logo"><span class="nm">Callta</span><span class="count">01 / 03</span></div>
+  <div class="badge" data-group="Badge"><span>FOCUS TOOL</span></div>
+  <div class="headline" data-group="Headline"><div>Use social</div><div>media</div><div class="soft">on purpose.</div></div>
+  <div class="sub" data-group="Subtitle"><span>Your tasks, routine and reminders, right inside the feed.</span></div>
+  <div class="cta" data-group="CTA"><span>Free on Chrome &amp; Firefox</span></div>
+  <div class="ftr" data-group="Footer"><span>Feedak by Callta</span><span>Chrome · Firefox</span></div>
+</section>
+
+<section class="slide c2 light" data-name="callta-02-inside">
+  <div class="hdr" data-group="Header"><img src="data:image/png;base64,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" alt="Callta" data-layer="Logo"><span class="nm">Callta</span><span class="count">02 / 03</span></div>
+  <div class="headline" data-group="Headline"><div>Everything you need,</div><div>in one place.</div></div>
+  <div class="cards" data-group="Cards">
+    <div class="card" data-group="Card 1"><div class="ic" data-layer="Icon"><svg viewBox="0 0 24 24" fill="none" stroke="#D6DAE0" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="3"/><path d="M7 8h10M7 12h10M7 16h6"/></svg></div><div><div class="k">FEED CONTROL</div><div class="v">See only the accounts you choose.</div></div></div>
+    <div class="card" data-group="Card 2"><div class="ic" data-layer="Icon"><svg viewBox="0 0 24 24" fill="none" stroke="#D6DAE0" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M8 12.5l2.7 2.7L16 9.8"/></svg></div><div><div class="k">TASKS IN THE FEED</div><div class="v">What matters shows up first.</div></div></div>
+    <div class="card" data-group="Card 3"><div class="ic" data-layer="Icon"><svg viewBox="0 0 24 24" fill="none" stroke="#D6DAE0" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="M10.5 9.5v5l4-2.5z"/></svg></div><div><div class="k">CALLTA STUDIO</div><div class="v">Edit videos with subtitles in minutes.</div></div></div>
+  </div>
+  <div class="ftr" data-group="Footer"><span>Feedak by Callta</span><span>Chrome · Firefox</span></div>
+</section>
+
+<section class="slide c3" data-name="callta-03-cta">
+  <div class="hdr" data-group="Header"><img src="data:image/png;base64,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" alt="Callta" data-layer="Logo"><span class="nm">Callta</span><span class="count">03 / 03</span></div>
+  <div class="headline" data-group="Headline"><div>Scroll less.</div><div class="soft">Do more.</div></div>
+  <div class="sub" data-group="Subtitle"><span>Everything stays on your device. No account needed.</span></div>
+  <div class="cta" data-group="CTA"><span>Add Callta Feedak</span></div>
+  <div class="ftr" data-group="Footer"><span>Feedak by Callta</span><span>Chrome · Firefox</span></div>
+</section>
+
+</div>
+
+<input type="file" id="picker" accept="image/*" hidden>
+<div id="printroot"></div>
+
+<script>
+(function(){
+  const FW = 1080, FH = 1350; /* @FRAME-JS */
+  window.FW = FW; window.FH = FH;
+  const $ = s => document.querySelector(s);
+  const slides = [...document.querySelectorAll('.grid .slide')];
+  const status = $('#status');
+  const say = m => status.textContent = m;
+
+  /* ---------- per-slide cell: preview + tools + export buttons ---------- */
+  slides.forEach(sl => {
+    const cell = document.createElement('div'); cell.className = 'cell';
+    const sc = document.createElement('div'); sc.className = 'scaler';
+    sl.parentNode.insertBefore(cell, sl); sc.appendChild(sl); cell.appendChild(sc);
+
+    sl.querySelectorAll('.photo').forEach(ph => {
+      const tools = document.createElement('div'); tools.className = 'ptools';
+      tools.innerHTML = '<span>' + (ph.dataset.label || 'Photo') + ' zoom</span><input type="range" min="1" max="2.5" step="0.01" value="1">';
+      const rep = mk('Replace photo', 'ghost', () => pick(ph));
+      const rst = mk('Reset', 'ghost', () => { setPhoto(ph, {x:50,y:50,z:1}); tools.querySelector('input').value = 1; });
+      tools.append(rep, rst);
+      tools.querySelector('input').addEventListener('input', e => setPhoto(ph, {z:+e.target.value}));
+      cell.appendChild(tools);
+      initPhoto(ph);
+    });
+
+    const meta = document.createElement('div'); meta.className = 'meta';
+    meta.innerHTML = '<span>' + sl.dataset.name.replace(/-/g,' ') + '</span>';
+    const btns = document.createElement('div'); btns.className = 'btns';
+    btns.append(
+      mkd('PNG', async b => download(await render(sl), sl.dataset.name + '.png')),
+      mkd('PSD', async b => {
+        const blob = await buildPSD(sl, (i,n) => say('PSD layers ' + i + ' / ' + n + '…'));
+        download(URL.createObjectURL(blob), sl.dataset.name + '.psd'); say('PSD ready ✓');
+      }),
+      mkd('PDF', async b => {
+        if (!window.jspdf) throw new Error('PDF library did not load.');
+        const ori = FW > FH ? 'landscape' : 'portrait';
+        const pdf = new jspdf.jsPDF({orientation:ori, unit:'px', format:[FW,FH], hotfixes:['px_scaling'], compress:true});
+        pdf.addImage(await render(sl, 'jpeg'), 'JPEG', 0, 0, FW, FH); pdf.save(sl.dataset.name + '.pdf'); say('PDF ready ✓');
+      }),
+      mkd('Illustrator', async b => {
+        const blob = await buildSVG(sl, (i,n) => say('Vector layers ' + i + ' / ' + n + '…'));
+        download(URL.createObjectURL(blob), sl.dataset.name + '.svg'); say('SVG for Illustrator ready ✓');
+      }, 'Editable vectors and live text: open the .svg file in Illustrator')
+    );
+    meta.appendChild(btns); cell.appendChild(meta);
+  });
+
+  function mkd(label, fn, title){
+    const b = mk(label, 'dl', fn);
+    b.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>' + label;
+    if (title) b.title = title;
+    return b;
+  }
+  function mk(label, cls, fn){
+    const b = document.createElement('button'); b.className = 'btn ' + cls; b.textContent = label;
+    b.onclick = async () => { b.disabled = true; try { await fn(b); } catch(e){ fail(e); } b.disabled = false; };
+    return b;
+  }
+
+  /* ---------- photos: drag to pan, zoom, replace ---------- */
+  function readPos(img){ const p = (img.style.objectPosition || '50% 50%').split(' ').map(parseFloat); return {x:p[0], y:p[1]}; }
+  function setPhoto(ph, o){
+    const img = ph.querySelector('img'); const cur = Object.assign(readPos(img), {z: ph._z || 1}, o);
+    cur.x = Math.max(0, Math.min(100, cur.x)); cur.y = Math.max(0, Math.min(100, cur.y));
+    ph._z = cur.z;
+    img.style.objectPosition = cur.x + '% ' + cur.y + '%';
+    img.style.transformOrigin = cur.x + '% ' + cur.y + '%';
+    img.style.transform = cur.z === 1 ? '' : 'scale(' + cur.z + ')';
+  }
+  function initPhoto(ph){
+    const img = ph.querySelector('img'); ph.title = 'Drag to reposition';
+    img.draggable = false;
+    img.addEventListener('error', () => { ph.classList.add('noimg'); img.style.visibility = 'hidden'; });
+    let st = null;
+    ph.addEventListener('pointerdown', e => { st = {mx:e.clientX, my:e.clientY, p:readPos(img), r:ph.getBoundingClientRect()}; ph.setPointerCapture(e.pointerId); ph.classList.add('dragging'); });
+    ph.addEventListener('pointermove', e => { if (!st) return;
+      const k = 140 / (ph._z || 1);
+      setPhoto(ph, {x: st.p.x - (e.clientX - st.mx) / st.r.width * k, y: st.p.y - (e.clientY - st.my) / st.r.height * k}); });
+    const end = () => { st = null; ph.classList.remove('dragging'); };
+    ph.addEventListener('pointerup', end); ph.addEventListener('pointercancel', end);
+    ph.addEventListener('dblclick', () => pick(ph));
+  }
+  let target = null;
+  function pick(ph){ target = ph; $('#picker').value = ''; $('#picker').click(); }
+  $('#picker').addEventListener('change', e => {
+    const f = e.target.files[0]; if (!f || !target) return;
+    const r = new FileReader();
+    r.onload = () => { const img = target.querySelector('img'); img.src = r.result; img.style.visibility = 'visible'; target.classList.remove('noimg'); target.classList.remove('empty'); };
+    r.readAsDataURL(f);
+  });
+
+  /* ---------- viewer: collapsible settings, horizontal row ---------- */
+  const grid = $('#grid'), tog = $('#tog');
+  let userZoom = false;
+  const fit = () => { if (userZoom) return;
+    const avail = window.innerHeight - (getComputedStyle($('.bar')).position === 'fixed' ? 0 : $('.bar').offsetHeight) - 120;
+    const s = Math.max(0.25, Math.min(0.8, avail / FH));
+    document.documentElement.style.setProperty('--s', s.toFixed(3)); $('#zoom').value = s.toFixed(2); };
+  const setCz = v => { document.body.classList.toggle('cz', v); tog.querySelector('span').textContent = v ? 'Show settings' : 'Hide settings';
+    try { localStorage.setItem('cz', v ? '1' : '0'); } catch(e){} fit(); };
+  tog.onclick = () => setCz(!document.body.classList.contains('cz'));
+  let cz0 = false; try { cz0 = localStorage.getItem('cz') === '1'; } catch(e){}
+  setCz(cz0);
+  window.addEventListener('resize', fit);
+  $('#zoom').addEventListener('input', e => { userZoom = true; document.documentElement.style.setProperty('--s', e.target.value); });
+  grid.addEventListener('wheel', e => { if (e.ctrlKey || Math.abs(e.deltaX) > Math.abs(e.deltaY)) return; grid.scrollLeft += e.deltaY; e.preventDefault(); }, {passive:false});
+  const step = d => { const cells = [...grid.querySelectorAll('.cell')]; const x = grid.scrollLeft;
+    const idx = cells.findIndex(c => c.offsetLeft - grid.offsetLeft >= x - 5);
+    const tgt = cells[Math.max(0, Math.min(cells.length - 1, (idx < 0 ? cells.length - 1 : idx) + d))];
+    grid.scrollTo({left: tgt.offsetLeft - grid.offsetLeft - 28, behavior: 'smooth'}); };
+  $('#prevS').onclick = () => step(-1); $('#nextS').onclick = () => step(1);
+  document.addEventListener('keydown', e => { if (/INPUT|TEXTAREA/.test(document.activeElement.tagName)) return; if (e.key === 'ArrowRight') step(1); if (e.key === 'ArrowLeft') step(-1); });
+
+  /* ---------- rendering ---------- */
+  let fontCSS = null;
+  async function opts(node, extra){
+    if (!window.htmlToImage) throw new Error('Export library did not load — check your internet connection.');
+    await document.fonts.ready;
+    if (fontCSS === null) { try { fontCSS = await htmlToImage.getFontEmbedCSS(node); } catch(e){ fontCSS = ''; } }
+    return Object.assign({ width:FW, height:FH, pixelRatio: $('#hi').checked ? 2 : 1, fontEmbedCSS: fontCSS || undefined,
+      imagePlaceholder:'data:image/gif;base64,R0lGODlhAQABAAAAACw=', style:{transform:'none'} }, extra || {});
+  }
+  async function render(node, type){
+    const o = await opts(node);
+    return type === 'jpeg' ? htmlToImage.toJpeg(node, Object.assign({quality:.95, backgroundColor:'#ffffff'}, o)) : htmlToImage.toPng(node, o);
+  }
+  function download(url, name){ const a = document.createElement('a'); a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove(); }
+  function fail(e){ console.error(e); say('Export failed: ' + (e && e.message || e)); }
+
+  /* ---------- PDF for Illustrator: vector print of one slide ---------- */
+  async function printSlide(sl){
+    const root = $('#printroot'); root.innerHTML = ''; root.appendChild(sl.cloneNode(true));
+    const old = document.title; document.title = sl.dataset.name;
+    await document.fonts.ready;
+    const done = () => { root.innerHTML = ''; document.title = old; window.removeEventListener('afterprint', done); };
+    window.addEventListener('afterprint', done);
+    say('In the print dialog choose “Save as PDF” (margins: none).');
+    window.print();
+  }
+
+  /* ---------- PSD: every element on its own layer, text as editable type layers ---------- */
+  const hasDirectText = el => [...el.childNodes].some(n => n.nodeType === 3 && n.textContent.trim());
+  function hasOwnVisual(el){
+    if (/^(IMG|SVG|svg|CANVAS)$/.test(el.tagName) || el instanceof SVGElement) return true;
+    const cs = getComputedStyle(el);
+    if (cs.backgroundImage !== 'none') return true;
+    if (!/rgba\(.*,\s*0\)$|transparent/.test(cs.backgroundColor)) return true;
+    if (['Top','Right','Bottom','Left'].some(s => parseFloat(cs['border'+s+'Width']) > 0 && !/rgba\(.*,\s*0\)$/.test(cs['border'+s+'Color']))) return true;
+    return getComputedStyle(el, '::before').content !== 'none' || getComputedStyle(el, '::after').content !== 'none';
+  }
+  function isPureText(el){
+    if (!el.textContent.trim() || hasOwnVisual(el)) return false;
+    for (const d of el.querySelectorAll('*')) if (hasOwnVisual(d)) return false;
+    return true;
+  }
+  function isTransformed(el, sl){ for (let n = el; n && n !== sl; n = n.parentElement) if (getComputedStyle(n).transform !== 'none') return true; return false; }
+  function collect(sl, el, out){
+    for (const c of el.children) {
+      if (getComputedStyle(c).display === 'none') continue;
+      const rot = isTransformed(c, sl);
+      if (c.classList.contains('photo')) { out.push({el:c, kind:'pixel'}); continue; }
+      if (c instanceof SVGSVGElement || /^(IMG|CANVAS|VIDEO)$/.test(c.tagName)) { out.push({el:c, kind:'pixel'}); continue; }  // one icon = one layer
+      const blockKids = !hasDirectText(c) && [...c.children].some(k => k.textContent.trim() && !/^inline/.test(getComputedStyle(k).display));
+      if (isPureText(c) && !blockKids) { out.push({el:c, kind: rot ? 'pixel' : 'text'}); continue; }
+      if (isPureText(c) && blockKids) { collect(sl, c, out); continue; }
+      const dt = hasDirectText(c);
+      if (dt && rot) { out.push({el:c, kind:'pixel'}); continue; }
+      if (c.children.length || dt) {
+        if (hasOwnVisual(c) || dt) out.push({el:c, kind:'self'});
+        if (dt) out.push({el:c, kind:'selftext'});
+        collect(sl, c, out);
+      } else out.push({el:c, kind:'pixel'});
+    }
+    return out;
+  }
+  function layerName(el, kind){
+    if (el.dataset.layer) return kind === 'self' && el.children.length ? el.dataset.layer + ' box' : el.dataset.layer;
+    if (el.classList.contains('logo')) return 'Logo';
+    if (el.classList.contains('photo')) return 'Photo';
+    if (el.classList.contains('prog')) return 'Progress bar';
+    if (el instanceof SVGElement) return 'Icon';
+    if (el.tagName === 'I' && !el.textContent.trim()) return 'Dot';
+    if (el.tagName === 'B' && !el.textContent.trim()) return 'Bar';
+    const cls = (typeof el.className === 'string' && el.className.split(' ')[0]) || el.tagName.toLowerCase();
+    if (kind === 'self') return el.dataset.layer || (el.dataset.group ? el.dataset.group + ' box' : 'Shape');
+    const txt = (kind === 'selftext' ? [...el.childNodes].filter(n => n.nodeType === 3).map(n => n.textContent).join(' ') : textOf(el)).replace(/\s+/g,' ').trim();
+    if (txt) return txt.length > 48 ? txt.slice(0,46) + '…' : txt;
+    return cls;
+  }
+  const parseRGB = s => { const m = s.match(/[\d.]+/g).map(Number); return {r:m[0], g:m[1], b:m[2], a: m.length > 3 ? m[3] : 1}; };
+  function psFont(cs){
+    // The PostScript name Photoshop looks for: the family without spaces + weight (Inter-Bold, PlayfairDisplay-SemiBold).
+    const fam = cs.fontFamily.split(',')[0].replace(/["']/g,'').trim();
+    const w = parseInt(cs.fontWeight) || 400, it = cs.fontStyle === 'italic';
+    const wn = w >= 900 ? 'Black' : w >= 800 ? 'ExtraBold' : w >= 700 ? 'Bold' : w >= 600 ? 'SemiBold' : w >= 500 ? 'Medium' : 'Regular';
+    const base = fam.split(/\s+/).map(x => x.charAt(0).toUpperCase() + x.slice(1)).join('') || 'Inter';
+    return base + '-' + (it ? (wn === 'Regular' ? 'Italic' : wn + 'Italic') : wn);
+  }
+  function bgBehind(el, sl){
+    for (let n = el; n && n !== sl; n = n.parentElement) { const c = parseRGB(getComputedStyle(n).backgroundColor); if (c.a > 0.5) return c; }
+    return parseRGB(sl._bg || getComputedStyle(sl).backgroundColor);
+  }
+  function opacityBetween(from, to){ let o = 1; for (let n = from; n && n !== to; n = n.parentElement) o *= parseFloat(getComputedStyle(n).opacity); return o; }
+  function textLayer(sl, el, directOnly, R){
+    const sr = sl.getBoundingClientRect(), sc = sr.width / FW;
+    const nodes = [];
+    const walk = n => { for (const c of n.childNodes) { if (c.nodeType === 3) nodes.push(c); else if (!directOnly && c.nodeType === 1) walk(c); } };
+    walk(el);
+    const chars = []; const rg = document.createRange();
+    for (const tn of nodes) {
+      const p = tn.parentElement, cs = getComputedStyle(p), s = tn.textContent;
+      for (let i = 0; i < s.length; i++) {
+        rg.setStart(tn, i); rg.setEnd(tn, i + 1);
+        const rr = rg.getClientRects(); if (!rr.length) continue;
+        const r = rr[0]; let ch = s[i];
+        if (/\s/.test(ch)) { if (r.width === 0) continue; ch = ' '; }
+        if (cs.textTransform === 'uppercase') ch = ch.toUpperCase();
+        chars.push({ch, r, cs, p});
+      }
+    }
+    if (!chars.length) return null;
+    let text = '', keys = [], last = null, firstLine = [];
+    for (const c of chars) {
+      const nl = last && c.r.top > last.r.top + last.r.height * 0.6;
+      if (nl) { text = text.replace(/ +$/, ''); keys.length = text.length; text += '\r'; keys.push(keys[keys.length - 1]); }
+      if (!nl && last && c.ch !== ' ' && !/[.,!?;:’”)]/.test(c.ch) && !text.endsWith(' ') && text !== '' && c.r.left - last.r.right > Math.min(parseFloat(c.cs.fontSize), parseFloat(last.cs.fontSize)) * 0.15) { text += ' '; keys.push(last); }
+      if (c.ch === ' ' && (text === '' || text.endsWith(' ') || text.endsWith('\r'))) { last = c; continue; }
+      if (!text.includes('\r')) firstLine.push(c);
+      text += c.ch; keys.push(c); last = c;
+    }
+    text = text.replace(/ +$/, ''); keys.length = text.length;
+    const alphaOf = c => parseRGB(c.cs.color).a * opacityBetween(c.p, el);
+    const alpha0 = alphaOf(keys[0] || chars[0]);
+    const sameAlpha = keys.every(c => Math.abs(alphaOf(c) - alpha0) < 0.01);
+    const styleOf = c => {
+      const fs = parseFloat(c.cs.fontSize), lh = parseFloat(c.cs.lineHeight) || fs * 1.2;
+      const col = parseRGB(c.cs.color);
+      // Same transparency for the whole layer: the colour stays pure and the layer gets the opacity.
+      // Mixed transparency inside one layer: each run is mixed with what's behind it.
+      const op = col.a * opacityBetween(c.p, el) / (sameAlpha ? alpha0 : 1), bg = bgBehind(c.p, sl);
+      const mix = (a, b) => Math.round(a * op + b * (1 - op));
+      return { font:{name: psFont(c.cs)}, fontSize: +(fs * R).toFixed(2), autoLeading:false, leading: +(lh * R).toFixed(2),
+        tracking: Math.round((parseFloat(c.cs.letterSpacing) || 0) / fs * 1000), autoKerning:true,
+        fillColor: op >= 0.999 ? {r: col.r, g: col.g, b: col.b} : {r: mix(col.r, bg.r), g: mix(col.g, bg.g), b: mix(col.b, bg.b)} };
+    };
+    const runs = []; let prevKey = null;
+    keys.forEach(c => { const st = styleOf(c), k = JSON.stringify(st);
+      if (k === prevKey) runs[runs.length - 1].length++; else { runs.push({length:1, style:st}); prevKey = k; } });
+    const X = v => (v - sr.left) / sc * R, Y = v => (v - sr.top) / sc * R;
+    const ecs = getComputedStyle(el), align = ecs.textAlign, rtl = ecs.direction === 'rtl' || /[\u0590-\u08FF\uFB1D-\uFEFC]/.test(text);
+    const xs = chars.map(c => [X(c.r.left), X(c.r.right)]);
+    const minX = Math.min(...xs.map(a => a[0])), maxX = Math.max(...xs.map(a => a[1]));
+    const f0 = firstLine.length ? firstLine : [chars[0]];
+    const base = Math.max(...f0.map(c => Y(c.r.bottom) - parseFloat(c.cs.fontSize) * R * 0.25));
+    const dirRtl = ecs.direction === 'rtl';
+    const just = align === 'center' ? 'center' : align === 'right' ? 'right' : align === 'left' ? 'left'
+      : align === 'end' ? (dirRtl ? 'left' : 'right') : (dirRtl ? 'right' : 'left');
+    const tx = just === 'right' ? maxX : just === 'center' ? (minX + maxX) / 2 : minX;
+    return { text: { text, transform:[1,0,0,1,+tx.toFixed(2),+base.toFixed(2)], antiAlias:'smooth', orientation:'horizontal',
+      style: runs[0].style, styleRuns: runs, paragraphStyle:{justification: just} },
+      opacity: (sameAlpha ? alpha0 : 1) * opacityBetween(el, sl),
+      rtl, effects: (() => { const s = shadowOf(ecs.textShadow, R); return s ? {dropShadow: s} : null; })() };
+  }
+  async function isoRender(sl, el, mode, o, noShadow){
+    const cls = mode === 'self' ? ['layer-self','notext'] : mode === 'selftext' ? ['layer-self','textonly'] : ['layer-on'];
+    if (noShadow) cls.push('noshadow');
+    el.classList.add(...cls);
+    try { return await htmlToImage.toCanvas(sl, Object.assign({}, o, {backgroundColor: undefined})); }
+    finally { el.classList.remove(...cls); }
+  }
+  const textOf = el => { const w = document.createTreeWalker(el, NodeFilter.SHOW_TEXT); const a = []; let n; while ((n = w.nextNode())) a.push(n.textContent); return a.join(' ').replace(/\s+/g,' ').trim(); };
+  const GROUP_NAMES = {logo:'Logo', hdr:'Header', ftr:'Footer', headline:'Headline', head:'Headline', title:'Title', sub:'Subtitle', body:'Text block', badge:'Badge', cta:'CTA', cards:'Cards', card:'Card', ic:'Icon', ico:'Icon', icon:'Icon', chip:'Chip', pill:'Pill', tags:'Tags', steps:'Steps', step:'Step', row:'Row', list:'List', item:'Item', quote:'Quote card', date:'Date', photo:'Photo', swipe:'Swipe', count:'Page number', ring:'Ring', ring2:'Circle'};
+  function groupName(el){
+    if (el.dataset && el.dataset.group) return el.dataset.group;
+    const cls = (typeof el.className === 'string' ? el.className.split(' ') : []).find(c => GROUP_NAMES[c]);
+    let n = cls ? GROUP_NAMES[cls] : '';
+    const txt = textOf(el);
+    if (!n || ['Chip','Card','Row','Pill','Tags','Step','Item'].includes(n)) {
+      const s = txt.length > 32 ? txt.slice(0,30) + '…' : txt;
+      n = n ? (s ? n + ' · ' + s : n) : (s || 'Group');
+    }
+    return n;
+  }
+  function buildTree(sl, entries){
+    const root = {el: sl, kids: new Map(), items: []};
+    entries.forEach(({L, el, kind, idx}) => {
+      const owner = (kind === 'self' || kind === 'selftext') ? el : el.parentElement;
+      const chain = []; for (let n = owner; n && n !== sl; n = n.parentElement) chain.unshift(n);
+      let node = root;
+      for (const a of chain) {
+        if (!node.kids.has(a)) { const nn = {el: a, kids: new Map(), items: [], first: idx}; node.kids.set(a, nn); node.items.push({node: nn, first: idx}); }
+        node = node.kids.get(a);
+      }
+      node.items.push({L, first: idx});
+    });
+    const toLayers = node => {
+      const out = [];
+      node.items.sort((a, b) => a.first - b.first).forEach(it => {
+        if (it.L) { out.push(it.L); return; }
+        const kids = toLayers(it.node);
+        if (kids.length === 1) out.push(kids[0]);
+        else if (kids.length) out.push({name: groupName(it.node.el), opened: false, children: kids});
+      });
+      return out;
+    };
+    return toLayers(root);
+  }
+  /* ---------- vector shape layers ---------- */
+  const K = 0.5523;
+  function rrectPath(l, t, r, b, tl, tr, br, bl){
+    const kn = [];
+    const pt = (x, y, ix, iy, ox, oy) => kn.push({linked: true, points: [ix, iy, x, y, ox, oy]});
+    if (tl) pt(l+tl, t, l+tl-K*tl, t, l+tl, t); else pt(l, t, l, t, l, t);
+    if (tr) { pt(r-tr, t, r-tr, t, r-tr+K*tr, t); pt(r, t+tr, r, t+tr-K*tr, r, t+tr); } else pt(r, t, r, t, r, t);
+    if (br) { pt(r, b-br, r, b-br, r, b-br+K*br); pt(r-br, b, r-br+K*br, b, r-br, b); } else pt(r, b, r, b, r, b);
+    if (bl) { pt(l+bl, b, l+bl, b, l+bl-K*bl, b); pt(l, b-bl, l, b-bl+K*bl, l, b-bl); } else pt(l, b, l, b, l, b);
+    if (tl) pt(l, t+tl, l, t+tl, l, t+tl-K*tl);
+    return {paths: [{open: false, operation: 'combine', knots: kn}]};
+  }
+  // box-shadow / text-shadow → Photoshop Drop Shadow (the first outer shadow).
+  function shadowOf(str, R){
+    if (!str || str === 'none') return null;
+    const parts = str.split(/,(?![^(]*\))/).map(s => s.trim()).filter(s => !/\binset\b/.test(s));
+    if (!parts.length) return null;
+    const s = parts[0];
+    const cm = s.match(/rgba?\([^)]*\)/); const col = cm ? parseRGB(cm[0]) : {r:0, g:0, b:0, a:1};
+    const n = s.replace(/rgba?\([^)]*\)/, '').match(/-?[\d.]+px/g) || [];
+    const [x, y, blur, spread] = n.map(parseFloat).concat([0, 0, 0, 0]);
+    if (!col.a || (!x && !y && !blur && !spread)) return null;
+    const dist = Math.hypot(x, y), size = blur / 2 + Math.max(0, spread);
+    return [{ enabled: true, present: true, showInDialog: true, color: {r: col.r, g: col.g, b: col.b}, opacity: col.a, blendMode: 'normal',
+      angle: Math.round(Math.atan2(y, -x) * 180 / Math.PI), useGlobalLight: false, distance: {units: 'Pixels', value: dist * R},
+      size: {units: 'Pixels', value: Math.max(0, size) * R}, choke: {units: 'Pixels', value: size > 0 ? Math.min(100, Math.max(0, spread) / size * 100) : 0} }];
+  }
+  // A single CSS linear-gradient → an editable gradient fill (other gradients stay pixels).
+  function gradientOf(bgImg){
+    const m = /^linear-gradient\((.*)\)$/.exec(bgImg.trim()); if (!m || /gradient\(.*gradient\(/.test(bgImg)) return null;
+    const parts = m[1].split(/,(?![^(]*\))/).map(s => s.trim());
+    let ang = 180;
+    if (/^-?[\d.]+deg$/.test(parts[0])) ang = parseFloat(parts.shift());
+    else if (/^to /.test(parts[0])) { const d = parts.shift(); ang = {'to top':0,'to right':90,'to bottom':180,'to left':270,'to top right':45,'to right top':45,'to bottom right':135,'to right bottom':135,'to bottom left':225,'to left bottom':225,'to top left':315,'to left top':315}[d]; if (ang === undefined) return null; }
+    const stops = parts.map(s => { const cm = s.match(/rgba?\([^)]*\)/); if (!cm) return null; const pos = s.replace(cm[0], '').trim(); return {c: parseRGB(cm[0]), at: pos ? (/%$/.test(pos) ? parseFloat(pos) / 100 : NaN) : null}; });
+    if (stops.some(s => !s || Number.isNaN(s.at)) || stops.length < 2) return null;
+    stops.forEach((s, i) => { if (s.at === null) s.at = i === 0 ? 0 : i === stops.length - 1 ? 1 : null; });
+    for (let i = 1; i < stops.length - 1; i++) if (stops[i].at === null) { let j = i; while (stops[j].at === null) j++; const a = stops[i - 1].at, b = stops[j].at; for (let k = i; k < j; k++) stops[k].at = a + (b - a) * (k - i + 1) / (j - i + 1); }
+    return { type: 'solid', name: 'CSS gradient', style: 'linear', angle: Math.round(90 - ang), scale: 100, align: true,
+      colorStops: stops.map(s => ({color: {r: s.c.r, g: s.c.g, b: s.c.b}, location: Math.max(0, Math.min(1, s.at)), midpoint: 0.5})),
+      opacityStops: stops.map(s => ({opacity: s.c.a, location: Math.max(0, Math.min(1, s.at)), midpoint: 0.5})) };
+  }
+  function blendOn(col, alpha, bg){ const m = (a, b) => Math.round(a * alpha + b * (1 - alpha)); return {r: m(col.r, bg.r), g: m(col.g, bg.g), b: m(col.b, bg.b)}; }
+  function shapeLayers(sl, el, R){
+    if (el instanceof SVGElement || /^(IMG|CANVAS)$/.test(el.tagName)) return null;
+    if (el.classList.contains('photo')) return null;
+    const cs = getComputedStyle(el);
+    const grad = cs.backgroundImage !== 'none' ? gradientOf(cs.backgroundImage) : null;
+    if (cs.backgroundImage !== 'none' && !grad) return null;
+    if (getComputedStyle(el,'::before').content !== 'none' || getComputedStyle(el,'::after').content !== 'none') return null;
+    if (isTransformed(el, sl)) return null;
+    const sides = ['Top','Right','Bottom','Left'].map(s => ({w: parseFloat(cs['border'+s+'Width']) || 0, st: cs['border'+s+'Style'], c: parseRGB(cs['border'+s+'Color'])}));
+    if (sides.some(s => s.w > 0 && s.st !== 'solid' && s.st !== 'none')) return null;
+    const radStr = ['TopLeft','TopRight','BottomRight','BottomLeft'].map(k => cs['border'+k+'Radius']);
+    const sr = sl.getBoundingClientRect(), sc = sr.width / FW, er = el.getBoundingClientRect();
+    const l = (er.left - sr.left) / sc * R, t = (er.top - sr.top) / sc * R, w = er.width / sc * R, h = er.height / sc * R;
+    if (w < 0.5 || h < 0.5) return null;
+    let rad = [];
+    for (const s of radStr) {
+      const parts = s.split(' ');
+      if (parts.length > 1 && parts[0] !== parts[1]) return null;
+      const v = parts[0];
+      if (v.endsWith('%')) { if (Math.abs(w - h) > 1 && parseFloat(v) > 0) return null; rad.push(parseFloat(v) / 100 * w); }
+      else rad.push((parseFloat(v) || 0) * R);
+    }
+    const f = Math.min(1, w / ((rad[0] + rad[1]) || 1e9), w / ((rad[3] + rad[2]) || 1e9), h / ((rad[0] + rad[3]) || 1e9), h / ((rad[1] + rad[2]) || 1e9));
+    rad = rad.map(r => r * f);
+    const op = opacityBetween(el, sl);
+    const back = bgBehind(el.parentElement || sl, sl);
+    const fillC = parseRGB(cs.backgroundColor), fa = fillC.a * op;
+    const used = sides.filter(s => s.w > 0);
+    const uniform = used.length === 4 && used.every(s => s.w === used[0].w && s.c.r === used[0].c.r && s.c.g === used[0].c.g && s.c.b === used[0].c.b && s.c.a === used[0].c.a);
+    if (fa < 0.01 && !used.length && !grad) return null;
+    const out = [];
+    const mask = rrectPath(l, t, l + w, t + h, rad[0], rad[1], rad[2], rad[3]);
+    if (fa >= 0.01 || uniform || grad) {
+      // The colour itself, with the element's opacity as the layer's opacity (so it stays editable).
+      const L = { vectorMask: mask, vectorFill: grad || {type: 'color', color: {r: fillC.r, g: fillC.g, b: fillC.b}} };
+      if (!uniform) { const lo = grad ? op : fa; if (lo < 0.999) L.opacity = +lo.toFixed(3); }
+      else L.vectorFill = grad || {type: 'color', color: blendOn(fillC, fa >= 0.01 ? fa : 1, back)};
+      const sh = shadowOf(cs.boxShadow, R); if (sh) L.effects = { dropShadow: sh };
+      // A Live Shape: Photoshop's Properties panel can then change its size, each corner's radius and its stroke.
+      const px = v => ({units: 'Pixels', value: v});
+      L.vectorOrigination = { keyDescriptorList: [{
+        keyOriginType: rad.some(r => r > 0) ? 2 : 1,
+        keyOriginResolution: 72,
+        keyOriginRRectRadii: {topRight: px(rad[1]), topLeft: px(rad[0]), bottomLeft: px(rad[3]), bottomRight: px(rad[2])},
+        keyOriginShapeBoundingBox: {top: px(t), left: px(l), bottom: px(t + h), right: px(l + w)},
+        keyOriginBoxCorners: [{x: l, y: t}, {x: l + w, y: t}, {x: l + w, y: t + h}, {x: l, y: t + h}],
+        transform: [1, 0, 0, 1, 0, 0]
+      }] };
+      // The stroke settings are always there (off when the design has no border), ready to turn on.
+      L.vectorStroke = { strokeEnabled: false, fillEnabled: true, lineWidth: px(1 * R), lineAlignment: 'inside',
+        lineCapType: 'butt', lineJoinType: 'miter', content: {type: 'color', color: {r: 0, g: 0, b: 0}} };
+      if (uniform) {
+        const sc2 = used[0].c;
+        L.vectorStroke = { strokeEnabled: true, fillEnabled: fa >= 0.01, lineWidth: {units: 'Pixels', value: used[0].w * R}, lineAlignment: 'inside',
+          lineCapType: 'butt', lineJoinType: 'miter', content: {type: 'color', color: blendOn(sc2, sc2.a * op, fa >= 0.01 ? blendOn(fillC, fa, back) : back)} };
+      }
+      out.push(L);
+    }
+    if (used.length && !uniform) {
+      sides.forEach((s, i) => { if (!s.w) return; const bw = s.w * R;
+        const rr = i === 0 ? [l, t, l + w, t + bw] : i === 1 ? [l + w - bw, t, l + w, t + h] : i === 2 ? [l, t + h - bw, l + w, t + h] : [l, t, l + bw, t + h];
+        out.push({ name: ['Top','Right','Bottom','Left'][i] + ' border', vectorMask: rrectPath(rr[0], rr[1], rr[2], rr[3], 0, 0, 0, 0),
+          vectorFill: {type: 'color', color: blendOn(s.c, s.c.a * op, back)}, left: Math.round(rr[0]), top: Math.round(rr[1]) }); });
+    }
+    return out.length ? out : null;
+  }
+
+  async function slideLayers(sl, o, prog){
+    const R = o.pixelRatio, W = FW * R, H = FH * R;
+    const items = collect(sl, sl, []);
+    const z = el => { let n = el, v = 0; while (n && n !== sl) { const zi = parseInt(getComputedStyle(n).zIndex); if (!isNaN(zi)) { v = zi; break; } n = n.parentElement; } return v; };
+    const ordered = items.map((it,i) => Object.assign(it, {i, z:z(it.el)})).sort((a,b) => a.z - b.z || a.i - b.i);
+    const bgc = document.createElement('canvas'); bgc.width = W; bgc.height = H;
+    const bctx = bgc.getContext('2d'); bctx.fillStyle = getComputedStyle(sl).backgroundColor; bctx.fillRect(0,0,W,H);
+    const layers = [{name:'Background', left:0, top:0, canvas:bgc}];
+    const entries = [];
+    let nText = 0, nShape = 0, nSmart = 0; const linked = [];
+    sl._bg = getComputedStyle(sl).backgroundColor;
+    sl.classList.add('layer-iso');
+    try {
+      for (let k = 0; k < ordered.length; k++) {
+        prog(k + 1, ordered.length);
+        const it = ordered[k];
+        const cv = await isoRender(sl, it.el, (it.kind === 'pixel' || it.kind === 'text') ? 'on' : it.kind, o, it.kind !== 'pixel');
+        const tr = trimCanvas(cv);
+        const L = { name: layerName(it.el, it.kind) }; Object.defineProperty(L, '_el', {value: it.el, enumerable: false});
+        if (tr) Object.assign(L, tr);
+        if (it.kind === 'text' || it.kind === 'selftext') {
+          const t = textLayer(sl, it.el, it.kind === 'selftext', R);
+          if (!t) continue;
+          L.text = t.text; nText++;
+          if (t.opacity < 0.999) L.opacity = +t.opacity.toFixed(3);
+          if (t.effects) L.effects = t.effects;
+          if (!tr) { L.left = 0; L.top = 0; }
+        } else {
+          const vs = (window.agPsd && (it.kind === 'self' || it.kind === 'pixel')) ? shapeLayers(sl, it.el, R) : null;
+          if (vs) {
+            vs.forEach((V, vi) => {
+              const VL = Object.assign({ name: vi === 0 ? L.name : L.name + ' · ' + V.name }, V);
+              if (vi === 0 && tr) Object.assign(VL, {left: tr.left, top: tr.top, canvas: tr.canvas});
+              VL._vector = true; nShape++;
+              entries.push({L: VL, el: it.el, kind: it.kind, idx: k + vi / 10});
+            });
+            continue;
+          }
+          if (!tr) continue;
+          // Pictures, icons and illustrations: a Smart Object, so they scale in Photoshop without losing quality.
+          if (it.kind === 'pixel' && window.agPsd && self.crypto && crypto.randomUUID && !($('#so') && !$('#so').checked)) {
+            const id = crypto.randomUUID();
+            const png = new Uint8Array(await (await new Promise(res => tr.canvas.toBlob(res, 'image/png'))).arrayBuffer());
+            const w = tr.canvas.width, h = tr.canvas.height;
+            linked.push({ id, name: (L.name || 'Image').replace(/[\\/:*?"<>|]+/g, ' ').slice(0, 60) + '.png', type: 'png ', creator: '8BIM', data: png });
+            L.placedLayer = { id, placed: id, type: 'raster', width: w, height: h, resolution: {units: 'Density', value: 72},
+              transform: [tr.left, tr.top, tr.left + w, tr.top, tr.left + w, tr.top + h, tr.left, tr.top + h] };
+            nSmart++;
+          }
+        }
+        entries.push({L, el: it.el, kind: it.kind, idx: k});
+      }
+    } finally { sl.classList.remove('layer-iso'); }
+    layers.push(...buildTree(sl, entries));
+    const full = await htmlToImage.toCanvas(sl, o);
+    return {layers, full, nText, nShape, nSmart, linked};
+  }
+  function shiftLayers(layers, dx){
+    layers.forEach(L => { if (L.children) { shiftLayers(L.children, dx); return; } L.left = (L.left || 0) + dx;
+      if (L.placedLayer) L.placedLayer.transform = L.placedLayer.transform.map((v, i) => i % 2 ? v : v + dx); if (L.text && L.text.transform) L.text.transform[4] += dx;
+      if (L.vectorMask) L.vectorMask.paths.forEach(p => p.knots.forEach(k => { k.points[0] += dx; k.points[2] += dx; k.points[4] += dx; }));
+      if (L.vectorOrigination) L.vectorOrigination.keyDescriptorList.forEach(d => {
+        const b = d.keyOriginShapeBoundingBox; if (b) { b.left.value += dx; b.right.value += dx; }
+        if (d.keyOriginBoxCorners) d.keyOriginBoxCorners.forEach(c => { c.x += dx; }); }); });
+  }
+  function groupTitle(sl){
+    const parts = sl.dataset.name.split('-');
+    return parts[0] + ' · ' + parts.slice(1).map(w => w.charAt(0).toUpperCase() + w.slice(1)).join(' ');
+  }
+  function writeOut(W, H, composite, children, nText, nShape, linked, nSmart){
+    if (window.agPsd && agPsd.writePsd) {
+      try {
+        const strip = arr => arr.forEach(L => { delete L._vector; if (L.children) strip(L.children); }); strip(children);
+        const doc = { width: W, height: H, canvas: composite, children };
+        if (linked && linked.length) doc.linkedFiles = linked;
+        const buf = agPsd.writePsd(doc, { invalidateTextLayers: true, generateThumbnail: false });
+        say(nText + ' editable text layers · ' + (nShape || 0) + ' live shapes · ' + (nSmart || 0) + ' smart objects ✓');
+        return new Blob([buf], {type:'image/vnd.adobe.photoshop'});
+      } catch (e) { console.error('ag-psd failed, falling back to pixel layers', e); }
+    }
+    // fallback: flat pixel layers (group name kept as a prefix)
+    const flat = [];
+    const add = (L, pre) => { if (L.children) L.children.forEach(c => add(c, (pre ? pre : '') + L.name + ' / ')); else if (L.canvas) flat.push({name:(pre || '') + L.name, left:L.left, top:L.top, w:L.canvas.width, h:L.canvas.height,
+      data:L.canvas.getContext('2d').getImageData(0,0,L.canvas.width,L.canvas.height).data}); };
+    children.forEach(c => add(c, ''));
+    say('Text editing library did not load — text exported as pixel layers.');
+    return new Blob([writePSD(W, H, flat, composite.getContext('2d').getImageData(0,0,W,H).data)], {type:'image/vnd.adobe.photoshop'});
+  }
+  /* ---------- SVG for Illustrator: the same layers as the PSD, as editable vectors and live text ---------- */
+  async function buildSVG(sl, prog){
+    const o = await opts(sl, {pixelRatio: 1});
+    const {layers} = await slideLayers(sl, o, prog || (() => {}));
+    const esc = s => String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+    const hex = c => '#' + [c.r, c.g, c.b].map(v => Math.round(v).toString(16).padStart(2,'0')).join('');
+    const n = v => +(+v).toFixed(2);
+    const used = new Set(); const uid = s => { let b = String(s || 'Layer').trim().replace(/[^\w؀-ۿ-]+/g,'_').replace(/^(?=[\d-])/,'_') || 'Layer', k = b, i = 2; while (used.has(k)) k = b + '_' + i++; used.add(k); return k; };
+    const defs = []; let dn = 0;
+    const nameAttr = s => `id="${esc(uid(s))}" data-name="${esc(s || 'Layer')}"`;
+    const fx = L => {
+      const d = L.effects && L.effects.dropShadow && L.effects.dropShadow[0]; if (!d) return '';
+      const a = (d.angle || 0) * Math.PI / 180, dist = d.distance ? d.distance.value : 0, sz = d.size ? d.size.value : 0;
+      const id = 'shadow' + (++dn);
+      defs.push(`<filter id="${id}" x="-50%" y="-50%" width="200%" height="200%"><feDropShadow dx="${n(-dist * Math.cos(a))}" dy="${n(dist * Math.sin(a))}" stdDeviation="${n(sz / 2)}" flood-color="${hex(d.color)}" flood-opacity="${n(d.opacity)}"/></filter>`);
+      return ` filter="url(#${id})"`;
+    };
+    const op = L => L.opacity !== undefined && L.opacity < 0.999 ? ` opacity="${n(L.opacity)}"` : '';
+    const paint = (f, bx) => {
+      if (!f) return 'none';
+      if (f.type === 'color') return hex(f.color);
+      // The CSS gradient line: through the centre, long enough to reach the far corners.
+      const id = 'grad' + (++dn), a = (90 - (f.angle || 0)) * Math.PI / 180, dx = Math.sin(a), dy = -Math.cos(a);
+      const g = bx || {x: 0, y: 0, w: FW, h: FH}, cx = g.x + g.w / 2, cy = g.y + g.h / 2, h = (Math.abs(g.w * dx) + Math.abs(g.h * dy)) / 2;
+      defs.push(`<linearGradient id="${id}" gradientUnits="userSpaceOnUse" x1="${n(cx - dx * h)}" y1="${n(cy - dy * h)}" x2="${n(cx + dx * h)}" y2="${n(cy + dy * h)}">` +
+        f.colorStops.map((s, i) => `<stop offset="${n(s.location)}" stop-color="${hex(s.color)}"${f.opacityStops && f.opacityStops[i] && f.opacityStops[i].opacity < 1 ? ` stop-opacity="${n(f.opacityStops[i].opacity)}"` : ''}/>`).join('') + '</linearGradient>');
+      return `url(#${id})`;
+    };
+    const shape = L => {
+      const d = L.vectorOrigination && L.vectorOrigination.keyDescriptorList[0];
+      const st = L.vectorStroke && L.vectorStroke.strokeEnabled ? L.vectorStroke : null;
+      const ob = d && d.keyOriginShapeBoundingBox, bx = ob ? {x: ob.left.value, y: ob.top.value, w: ob.right.value - ob.left.value, h: ob.bottom.value - ob.top.value}
+        : {x: L.left || 0, y: L.top || 0, w: L.canvas ? L.canvas.width : FW, h: L.canvas ? L.canvas.height : FH};
+      const w = st ? st.lineWidth.value : 0, fill = st && !st.fillEnabled ? 'none' : paint(L.vectorFill, bx);
+      const stroke = st ? ` stroke="${paint(st.content, bx)}" stroke-width="${n(w)}"` : '';
+      if (d && d.keyOriginShapeBoundingBox) {
+        const b = d.keyOriginShapeBoundingBox, i = w / 2;
+        const x = b.left.value + i, y = b.top.value + i, W = b.right.value - b.left.value - w, H = b.bottom.value - b.top.value - w;
+        const r = d.keyOriginRRectRadii, rad = k => r ? Math.max(0, r[k].value - i) : 0;
+        const tl = rad('topLeft'), tr = rad('topRight'), br = rad('bottomRight'), bl = rad('bottomLeft');
+        if (tl === tr && tr === br && br === bl)
+          return `<rect ${nameAttr(L.name)} x="${n(x)}" y="${n(y)}" width="${n(W)}" height="${n(H)}"${tl ? ` rx="${n(tl)}"` : ''} fill="${fill}"${stroke}${op(L)}${fx(L)}/>`;
+        const p = `M${n(x + tl)},${n(y)}H${n(x + W - tr)}A${n(tr)},${n(tr)} 0 0 1 ${n(x + W)},${n(y + tr)}V${n(y + H - br)}A${n(br)},${n(br)} 0 0 1 ${n(x + W - br)},${n(y + H)}H${n(x + bl)}A${n(bl)},${n(bl)} 0 0 1 ${n(x)},${n(y + H - bl)}V${n(y + tl)}A${n(tl)},${n(tl)} 0 0 1 ${n(x + tl)},${n(y)}Z`;
+        return `<path ${nameAttr(L.name)} d="${p}" fill="${fill}"${stroke}${op(L)}${fx(L)}/>`;
+      }
+      const p = L.vectorMask.paths.map(pa => { const k = pa.knots, P = i => k[i].points;
+        let s = `M${n(P(0)[2])},${n(P(0)[3])}`;
+        for (let i = 0; i < k.length; i++) { const a = P(i), b = P((i + 1) % k.length); if (i === k.length - 1 && pa.open) break;
+          s += `C${n(a[4])},${n(a[5])} ${n(b[0])},${n(b[1])} ${n(b[2])},${n(b[3])}`; }
+        return s + (pa.open ? '' : 'Z'); }).join('');
+      return `<path ${nameAttr(L.name)} d="${p}" fill="${fill}"${stroke}${op(L)}${fx(L)}/>`;
+    };
+    const text = L => {
+      const t = L.text, cs = L._el ? getComputedStyle(L._el) : null;
+      const fam = cs ? cs.fontFamily.split(',')[0].replace(/["']/g,'').trim() : '';
+      const rtl = (cs && cs.direction === 'rtl') || /[\u0590-\u08FF\uFB1D-\uFEFC]/.test(t.text);
+      const j = (t.paragraphStyle && t.paragraphStyle.justification) || 'left';
+      const anchor = j === 'center' ? 'middle' : (j === 'right') !== rtl ? 'end' : 'start';
+      const runStyle = s => { const ps = s.font.name, wn = (ps.split('-')[1] || 'Regular');
+        const wt = {Thin:100, ExtraLight:200, Light:300, Regular:400, Medium:500, SemiBold:600, Bold:700, ExtraBold:800, Black:900}[wn.replace('Italic','') || 'Regular'] || 400;
+        return `font-family="'${esc(ps)}'${fam ? `, '${esc(fam)}'` : ''}" font-weight="${wt}"${/Italic/.test(wn) ? ' font-style="italic"' : ''} font-size="${n(s.fontSize)}" fill="${hex(s.fillColor)}"${s.tracking ? ` letter-spacing="${n(s.tracking / 1000 * s.fontSize)}"` : ''}`; };
+      const runs = t.styleRuns || [{length: t.text.length, style: t.style}];
+      const lead = runs[0].style.leading || runs[0].style.fontSize * 1.2;
+      let pos = 0, line = 0, out = `<tspan x="${n(t.transform[4])}" y="${n(t.transform[5])}">`;
+      runs.forEach(r => {
+        const seg = t.text.slice(pos, pos + r.length); pos += r.length;
+        seg.split('\r').forEach((part, j) => {
+          if (j) { line++; out += `</tspan><tspan x="${n(t.transform[4])}" y="${n(t.transform[5] + line * lead)}">`; }
+          if (part) out += `<tspan ${runStyle(r.style)}>${esc(part)}</tspan>`;
+        });
+      });
+      return `<text ${nameAttr(L.name)} xml:space="preserve"${rtl ? ' direction="rtl"' : ''} text-anchor="${anchor}"${op(L)}${fx(L)}>${out}</tspan></text>`;
+    };
+    const image = L => `<image ${nameAttr(L.name)} x="${n(L.left)}" y="${n(L.top)}" width="${L.canvas.width}" height="${L.canvas.height}" href="${L.canvas.toDataURL('image/png')}"${op(L)}/>`;
+    const node = L => {
+      if (L.children) return `<g ${nameAttr(L.name)}>${L.children.map(node).join('')}</g>`;
+      if (L.name === 'Background' && !L.left && !L.top && L.canvas && L.canvas.width === FW) {
+        const bg = getComputedStyle(sl).backgroundImage;
+        return bg === 'none' ? `<rect ${nameAttr('Background')} width="${FW}" height="${FH}" fill="${hex(parseRGB(sl._bg))}"/>` : image(L);
+      }
+      if (L.text) return text(L);
+      if (L.vectorMask) return shape(L);
+      return L.canvas ? image(L) : '';
+    };
+    const body = layers.map(node).join('\n');
+    const svg = `<?xml version="1.0" encoding="UTF-8"?>\n<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="${FW}px" height="${FH}px" viewBox="0 0 ${FW} ${FH}">\n` +
+      (defs.length ? `<defs>${defs.join('')}</defs>\n` : '') + `<g ${nameAttr(groupTitle(sl))}>\n${body}\n</g>\n</svg>\n`;
+    return new Blob([svg], {type:'image/svg+xml'});
+  }
+  async function buildPSD(sl, prog){
+    const o = await opts(sl);
+    const {layers, full, nText, nShape, nSmart, linked} = await slideLayers(sl, o, prog);
+    prog('merged', 'image');
+    return writeOut(full.width, full.height, full, layers, nText, nShape, linked, nSmart);
+  }
+  async function buildAllPSD(){
+    const o = await opts(slides[0]);
+    const R = o.pixelRatio, SW = FW * R, SH = FH * R;
+    let comp = null; const groups = []; let nText = 0, nShape = 0, nSmart = 0; const linked = [];
+    for (let i = 0; i < slides.length; i++) {
+      const sl = slides[i];
+      const r = await slideLayers(sl, o, (k, n) => say('Slide ' + (i + 1) + ' / ' + slides.length + ' — layer ' + k + ' / ' + n + '…'));
+      if (i === 0) comp = r.full;
+      nText += r.nText; nShape += r.nShape; nSmart += r.nSmart; linked.push(...r.linked);
+      groups.push({ name: groupTitle(sl), opened: false, children: r.layers });
+    }
+    say('Writing PSD…');
+    await new Promise(res => setTimeout(res, 30));
+    return writeOut(SW, SH, comp, groups.reverse(), nText, nShape, linked, nSmart);
+  }
+
+  function trimCanvas(cv){
+    const W = cv.width, H = cv.height, d = cv.getContext('2d').getImageData(0,0,W,H).data;
+    let x0 = W, y0 = H, x1 = -1, y1 = -1;
+    for (let y = 0; y < H; y++) { const row = y * W * 4;
+      for (let x = 0; x < W; x++) if (d[row + x*4 + 3]) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; y1 = y; } }
+    if (x1 < 0) return null;
+    const c = document.createElement('canvas'); c.width = x1 - x0 + 1; c.height = y1 - y0 + 1;
+    c.getContext('2d').drawImage(cv, -x0, -y0);
+    return {left:x0, top:y0, canvas:c};
+  }
+
+  // minimal PSD writer: 8-bit RGB, pixel layers, RLE (PackBits)
+  function packRow(src, off, stride, n, out){
+    const row = new Uint8Array(n); for (let i = 0; i < n; i++) row[i] = src[off + i * stride];
+    const start = out.length; let i = 0;
+    while (i < n) {
+      let j = i; while (j + 1 < n && row[j + 1] === row[i] && j - i < 127) j++;
+      const run = j - i + 1;
+      if (run >= 3) { out.push(257 - run, row[i]); i = j + 1; }
+      else { const s = i; while (i < n && i - s < 128) { if (i + 2 < n && row[i] === row[i+1] && row[i] === row[i+2]) break; i++; }
+        if (i === s) i++; out.push(i - s - 1); for (let k = s; k < i; k++) out.push(row[k]); }
+    }
+    return out.length - start;
+  }
+  function encChannel(data, w, h, c){ const counts = [], bytes = []; for (let y = 0; y < h; y++) counts.push(packRow(data, (y * w) * 4 + c, 4, w, bytes)); return {counts, bytes}; }
+  function writePSD(W, H, layers, comp){
+    let buf = new Uint8Array(1 << 22), p = 0;
+    const need = n => { if (p + n > buf.length) { let m = buf.length * 2; while (p + n > m) m *= 2; const nb = new Uint8Array(m); nb.set(buf); buf = nb; } };
+    const u8 = v => { need(1); buf[p++] = v & 255; };
+    const u16 = v => { u8(v >> 8); u8(v); };
+    const u32 = v => { u16((v >>> 16) & 65535); u16(v & 65535); };
+    const str = s => { for (const ch of s) u8(ch.charCodeAt(0)); };
+    const arr = a => { need(a.length); buf.set(a, p); p += a.length; };
+    const patch32 = (at, v) => { buf[at] = v >>> 24; buf[at+1] = (v >>> 16) & 255; buf[at+2] = (v >>> 8) & 255; buf[at+3] = v & 255; };
+
+    str('8BPS'); u16(1); for (let i = 0; i < 6; i++) u8(0); u16(3); u32(H); u32(W); u16(8); u16(3);
+    u32(0); u32(0);
+    const lm = p; u32(0);
+    const li = p; u32(0);
+    u16(layers.length);
+    const enc = layers.map(L => [3,0,1,2].map(c => encChannel(L.data, L.w, L.h, c)));
+    layers.forEach((L, k) => {
+      u32(L.top); u32(L.left); u32(L.top + L.h); u32(L.left + L.w);
+      u16(4);
+      [65535,0,1,2].forEach((id, ci) => { u16(id); const e = enc[k][ci]; u32(2 + e.counts.length * 2 + e.bytes.length); });
+      str('8BIM'); str('norm'); u8(255); u8(0); u8(8); u8(0);
+      const ex = p; u32(0);
+      u32(0); u32(0);
+      const ascii = L.name.replace(/[^\x20-\x7e]/g, '-').slice(0, 250);
+      u8(ascii.length); str(ascii);
+      let padn = (4 - ((ascii.length + 1) % 4)) % 4; while (padn--) u8(0);
+      str('8BIM'); str('luni'); u32(4 + L.name.length * 2 + (L.name.length % 2 ? 2 : 0)); u32(L.name.length);
+      for (let i = 0; i < L.name.length; i++) u16(L.name.charCodeAt(i)); if (L.name.length % 2) u16(0);
+      patch32(ex, p - ex - 4);
+    });
+    enc.forEach(chs => chs.forEach(e => { u16(1); e.counts.forEach(u16); arr(e.bytes); }));
+    while ((p - li - 4) % 4) u8(0);
+    patch32(li, p - li - 4);
+    u32(0);
+    patch32(lm, p - lm - 4);
+    // merged image
+    const ce = [0,1,2].map(c => encChannel(comp, W, H, c));
+    u16(1); ce.forEach(e => e.counts.forEach(u16)); ce.forEach(e => arr(e.bytes));
+    return buf.slice(0, p);
+  }
+  // The fonts the frames use, by the name Photoshop looks for, with a link to get each one.
+  (async () => {
+    await document.fonts.ready;
+    const seen = new Map();
+    slides.forEach(sl => { const w = document.createTreeWalker(sl, NodeFilter.SHOW_TEXT); let n;
+      while ((n = w.nextNode())) { if (!n.textContent.trim() || !n.parentElement) continue; const cs = getComputedStyle(n.parentElement);
+        const fam = cs.fontFamily.split(',')[0].replace(/["']/g, '').trim(); const ps = psFont(cs);
+        if (!seen.has(fam)) seen.set(fam, new Set()); seen.get(fam).add(ps.split('-').pop()); } });
+    const box = $('#fonts'); if (!box || !seen.size) return;
+    seen.forEach((ws, fam) => { const a = document.createElement('a'); a.className = 'font'; a.target = '_blank'; a.rel = 'noopener';
+      a.href = 'https://fonts.google.com/specimen/' + encodeURIComponent(fam).replace(/%20/g, '+');
+      a.innerHTML = '<b></b><span></span>'; a.querySelector('b').textContent = fam; a.querySelector('span').textContent = [...ws].join(' · ');
+      box.appendChild(a); });
+    $('#fontsec').hidden = false;
+  })();
+  window.__buildPSD = buildPSD; window.__buildAllPSD = buildAllPSD; window.__slides = slides;
+
+  /* ---------- batch exports ---------- */
+  if (slides.length > 1) $('#allpsd').lastChild.textContent = 'Download Carousel PSD';
+  $('#allpsd').onclick = async (ev) => {
+    const btn = ev.currentTarget; btn.disabled = true;
+    try { const blob = await buildAllPSD(); download(URL.createObjectURL(blob), 'callta-design.psd'); }
+    catch(e){ fail(e); }
+    btn.disabled = false;
+  };
+  $('#zip').onclick = async (ev) => {
+    const btn = ev.currentTarget; btn.disabled = true;
+    try {
+      const zip = window.JSZip ? new JSZip() : null;
+      for (let i = 0; i < slides.length; i++) {
+        say('Rendering ' + (i+1) + ' / ' + slides.length + '…');
+        const url = await render(slides[i]);
+        if (zip) zip.file(slides[i].dataset.name + '.png', url.split(',')[1], {base64:true});
+        else { download(url, slides[i].dataset.name + '.png'); await new Promise(r => setTimeout(r, 400)); }
+      }
+      if (zip) { const blob = await zip.generateAsync({type:'blob'}); download(URL.createObjectURL(blob), 'callta-design.zip'); }
+      say('Done ✓');
+    } catch(e){ fail(e); }
+    btn.disabled = false;
+  };
+  $('#pdf').onclick = async (ev) => {
+    const btn = ev.currentTarget; btn.disabled = true;
+    try {
+      if (!window.jspdf) throw new Error('PDF library did not load.');
+      const ori = FW > FH ? 'landscape' : 'portrait';
+      const pdf = new jspdf.jsPDF({orientation:ori, unit:'px', format:[FW,FH], hotfixes:['px_scaling'], compress:true});
+      for (let i = 0; i < slides.length; i++) {
+        say('PDF page ' + (i+1) + ' / ' + slides.length + '…');
+        const url = await render(slides[i], 'jpeg');
+        if (i) pdf.addPage([FW,FH], ori);
+        pdf.addImage(url, 'JPEG', 0, 0, FW, FH);
+      }
+      pdf.save('callta-design.pdf');
+      say('Done ✓');
+    } catch(e){ fail(e); }
+    btn.disabled = false;
+  };
+})();
+</script>
+<button class="btn" id="voExit" type="button">✕ Exit view</button>
+<script>(function(){
+  const r=document.documentElement, b=document.body;
+  let base=getComputedStyle(r).getPropertyValue('--s');
+  const fit=()=>{ const m=innerWidth<760||b.classList.contains('vo');
+    if(m) r.style.setProperty('--s',Math.min(.8,(innerWidth-24)/(window.FW||1080)).toFixed(3)); else r.style.setProperty('--s',(document.getElementById('zoom')||{}).value||base); };
+  const t=document.getElementById('tog');
+  if(innerWidth<760 && t && !b.classList.contains('cz')) t.click();
+  document.getElementById('voBtn').onclick=()=>{b.classList.add('vo');fit();scrollTo(0,0)};
+  document.getElementById('voExit').onclick=()=>{b.classList.remove('vo');fit()};
+  addEventListener('resize',fit); fit();
+})();</script>
+</body>
+</html>
