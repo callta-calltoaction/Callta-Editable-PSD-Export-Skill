@@ -213,6 +213,15 @@ body.vo .grid{margin-right:0!important}
 body.vo .grid>.cell{margin:0!important}
 #voExit{background:var(--c-accent)!important;color:var(--c-accent-ink)!important}
 
+/* disclaimer: a "!" button at the bottom left of the panel shows / hides the two sentences */
+.dock .pledge-row{display:flex;flex-direction:column;align-items:flex-start;gap:8px;margin-top:auto}
+.dock .pledge-btn{width:34px;height:34px;border-radius:50%!important;color:var(--c-muted)!important}
+.dock .pledge-btn[aria-expanded="true"]{color:var(--c-ink)!important;background:var(--c-hover)!important}
+.dock .pledge-btn svg{width:17px;height:17px}
+.dock .pledge-box{display:grid;gap:8px;padding:12px 14px;border-radius:12px;background:var(--c-raised)}
+.dock .pledge-box[hidden]{display:none}
+.dock .pledge-box p{margin:0;font:500 13px/1.8 var(--c-font);color:var(--c-ink)}
+.dock .pledge-box p[dir="ltr"]{font:400 11.5px/1.55 var(--c-font);color:var(--c-muted)}
 /* the creator credit: inside the side panel, under the header (an extra bar elsewhere on the page is hidden) */
 .credit{display:none!important}
 .dock .credit{display:flex!important;flex-direction:column;gap:10px;padding:12px 14px;border-radius:12px;background:var(--c-raised);font-family:var(--c-font)}
@@ -261,6 +270,11 @@ body.vo .grid>.cell{margin:0!important}
     <div id="fonts" class="fonts"></div>
   </div>
   <div class="sec more"><p class="hint">Each frame exports as PNG, PSD (every element on its own layer) or PDF.</p><p class="hint note">In Photoshop, click a text layer once if it shows a yellow warning: it redraws with your installed font.</p><p class="hint note">Arabic text: turn on Preferences › Type › Middle Eastern and South Asian, then select the text layers and pick Paragraph menu › World-Ready Layout.</p></div>
+  <div class="pledge-row"><div class="pledge-box" id="pledgeBox" hidden>
+  <p dir="rtl">أُبرئ ذمتي أمام الله من أي استخدام لهذا الملف فيما حرّمه، فأنت وحدك المسؤول عن أفعالك، وعليك إثمها وتبعاتها أمام الله.</p>
+  <p dir="ltr">Before God, I disclaim responsibility for any use of this skill in ways He has forbidden. You alone are responsible for your actions and bear the sin and consequences of them before God.</p>
+</div>
+    <button type="button" class="btn ghost icon pledge-btn" id="pledgeBtn" title="Disclaimer · تبرئة ذمة" aria-label="Disclaimer" aria-expanded="false" aria-controls="pledgeBox"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9.5"/><path d="M12 7v6"/><path d="M12 16.6v.1"/></svg></button></div>
 </aside>
 
 <div class="grid" id="grid">
@@ -1042,6 +1056,8 @@ body.vo .grid>.cell{margin:0!important}
   };
 })();
 </script>
+<script>(function(){var b=document.getElementById('pledgeBtn'),x=document.getElementById('pledgeBox');
+b.addEventListener('click',function(){x.hidden=!x.hidden;b.setAttribute('aria-expanded',String(!x.hidden));});})();</script>
 <button class="btn" id="voExit" type="button">✕ Exit view</button>
 <script>(function(){
   const r=document.documentElement, b=document.body;
