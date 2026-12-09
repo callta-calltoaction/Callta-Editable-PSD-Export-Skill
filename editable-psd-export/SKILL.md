@@ -3,7 +3,7 @@ name: editable-psd-export
 description: Deliver any design, for any brand, so the user can download an organised, editable Photoshop file (PSD with folders, named layers, editable text layers and vector shapes), plus PNG and PDF. Use whenever you make a post, carousel, thumbnail, cover, banner or slide, or when the user asks for a PSD / layered / editable file.
 ---
 
-# Editable PSD Export (any brand) · v1.0.0
+# Editable PSD Export (any brand) · Version 1.0.0
 
 **Created by Ibrahim Mahmoud** · [Facebook](https://www.facebook.com/ibrahim.mahmoud.965580/) · [Instagram](https://www.instagram.com/ibrahim.eg35/) · [TikTok](https://www.tiktok.com/@ibrahimmahmoud2894) · [YouTube](https://www.youtube.com/@ibrahimmahmoud250)
 تابع الإضافات والتحديثات
